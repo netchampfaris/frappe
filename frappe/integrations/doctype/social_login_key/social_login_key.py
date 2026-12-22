@@ -62,6 +62,7 @@ class SocialLoginKey(Document):
 			"Custom",
 			"Facebook",
 			"Frappe",
+			"Frappe ID",
 			"GitHub",
 			"Google",
 			"Office 365",
@@ -110,6 +111,7 @@ class SocialLoginKey(Document):
 		icon_map = {
 			"Google": "google.svg",
 			"Frappe": "frappe.svg",
+			"Frappe ID": "frappe.svg",
 			"Facebook": "facebook.svg",
 			"Office 365": "office_365.svg",
 			"GitHub": "github.svg",
@@ -200,6 +202,23 @@ class SocialLoginKey(Document):
 			"api_endpoint_args": None,
 			"authorize_url": "/api/method/frappe.integrations.oauth2.authorize",
 			"access_token_url": "/api/method/frappe.integrations.oauth2.get_token",
+			"auth_url_data": json.dumps({"response_type": "code", "scope": "openid"}),
+		}
+
+		# Sign in with a Frappe ID site: one account for every Frappe site. It differs from
+		# "Frappe" in two ways. Its record is named frappe_id, so accounts it links are not
+		# confused with the "frappe" row every User gets for itself. And it sends the
+		# client secret in an HTTP Basic header, the default an OAuth Client expects.
+		providers["Frappe ID"] = {
+			"provider_name": "Frappe ID",
+			"enable_social_login": 1,
+			"custom_base_url": 1,
+			"redirect_url": "/api/method/frappe.integrations.oauth2_logins.login_via_frappe_id",
+			"api_endpoint": "/api/method/frappe.integrations.oauth2.openid_profile",
+			"api_endpoint_args": None,
+			"authorize_url": "/api/method/frappe.integrations.oauth2.authorize",
+			"access_token_url": "/api/method/frappe.integrations.oauth2.get_token",
+			"user_id_property": "sub",
 			"auth_url_data": json.dumps({"response_type": "code", "scope": "openid"}),
 		}
 

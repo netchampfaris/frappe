@@ -316,6 +316,23 @@ def respond_login_failed():
 	)
 
 
+def get_auth_session_with_basic_auth(flow, data: dict, decoder: Callable | None):
+	"""Exchange the code with the client secret in an HTTP Basic header (RFC 6749 section 2.3.1).
+
+	rauth always puts the secret in the request body, and a Frappe OAuth Client set to
+	"Client Secret Basic" (the default) refuses that.
+	"""
+	from rauth.service import process_token_request
+
+	response = flow.get_session().post(
+		flow.access_token_url, data=data, auth=(flow.client_id, flow.client_secret)
+	)
+	(access_token,) = process_token_request(response, decoder or json.loads, "access_token")
+	session = flow.get_session(access_token)
+	session.access_token_response = response
+	return session
+
+
 def get_info_via_oauth(provider: str, code: str, decoder: Callable | None = None, id_token: bool = False):
 	import jwt
 
@@ -336,7 +353,10 @@ def get_info_via_oauth(provider: str, code: str, decoder: Callable | None = None
 	if decoder:
 		args["decoder"] = decoder
 
-	session = flow.get_auth_session(**args)
+	if provider == "frappe_id":
+		session = get_auth_session_with_basic_auth(flow, args["data"], decoder)
+	else:
+		session = flow.get_auth_session(**args)
 
 	if id_token:
 		parsed_access = json.loads(session.access_token_response.text)
