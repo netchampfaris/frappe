@@ -35,6 +35,12 @@ def login_via_frappe(code: str | None = None, state: str | None = None):
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=60, seconds=60)
+def login_via_frappe_id(code: str | None = None, state: str | None = None):
+	login_via_oauth2("frappe_id", code, state, decoder=decoder_compat)
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=60, seconds=60)
 def login_via_office365(code: str | None = None, state: str | None = None):
 	login_via_oauth2_id_token("office_365", code, state, decoder=decoder_compat)
 

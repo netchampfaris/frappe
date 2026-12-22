@@ -8,9 +8,11 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from rauth import OAuth2Service
+from rauth.session import OAuth2Session
 
 import frappe
 from frappe.auth import CookieManager, LoginManager
+from frappe.core.doctype.user.user import needs_password_setup
 from frappe.integrations.doctype.social_login_key.social_login_key import BaseUrlNotSetError
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_user_by_email, set_request
@@ -45,6 +47,52 @@ class TestSocialLoginKey(IntegrationTestCase):
 		social_login_key = make_social_login_key(social_login_provider=provider_name)
 		social_login_key.get_social_login_provider(provider_name, initialize=True)
 		self.assertRaises(BaseUrlNotSetError, social_login_key.insert)
+
+	def test_frappe_id_login_links_account_and_sends_secret_in_basic_header(self):
+		"""Signing in with a Frappe ID site creates and links the account. The token request
+		carries the secret only in an HTTP Basic header, which an OAuth Client expects by default."""
+		frappe.set_user("Administrator")
+		email = "frappe-id-person@example.com"
+		if user := get_user_by_email(email):
+			frappe.delete_doc("User", user, force=True)
+		key = make_social_login_key(social_login_provider="Frappe ID")
+		key.get_social_login_provider("Frappe ID", initialize=True)
+		key.update({"base_url": "https://id.example.com", "client_id": "cid", "client_secret": "csecret"})
+		key.sign_ups = "Allow"
+		key.insert(ignore_permissions=True)
+		self.assertEqual(key.name, "frappe_id")
+		github_social_login_setup()  # a fresh request, cookie and login manager
+
+		sent = []
+
+		def provider(method, url, **kwargs):
+			sent.append((method, url, kwargs))
+			if url.endswith("get_token"):
+				return MagicMock(status_code=200, content=b'{"access_token": "at", "token_type": "Bearer"}')
+			claims = {"sub": "p_abc", "email": email, "email_verified": True, "given_name": "Frappe ID"}
+			return MagicMock(status_code=200, json=MagicMock(return_value=claims))
+
+		state = create_oauth_state(None)
+		simulate_oauth_browser_roundtrip()
+		with patch.object(OAuth2Session, "request", side_effect=provider):
+			login_via_oauth2("frappe_id", "the-code", state)
+
+		token_method, token_url, token_request = sent[0]
+		self.assertEqual(
+			(token_method, token_url),
+			("POST", "https://id.example.com/api/method/frappe.integrations.oauth2.get_token"),
+		)
+		self.assertEqual(token_request["auth"], ("cid", "csecret"))
+		self.assertNotIn("client_secret", token_request["data"])
+
+		user = get_user_by_email(email)
+		self.assertEqual(frappe.session.user, user)
+		self.assertEqual(
+			frappe.db.get_value("User Social Login", {"parent": user, "provider": "frappe_id"}, "userid"),
+			"p_abc",
+		)
+		# the linked Frappe ID is a way to sign in, so no password is asked for
+		self.assertFalse(needs_password_setup(user))
 
 	def test_github_login_with_private_email(self):
 		github_social_login_setup()
