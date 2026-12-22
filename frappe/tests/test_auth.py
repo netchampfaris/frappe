@@ -30,7 +30,15 @@ from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.test_api import FrappeAPITestCase, make_request
 from frappe.tests.utils import delete_committed_docs
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
-from frappe.utils import get_datetime, get_site_url, get_test_client, get_url, get_user_by_email, now
+from frappe.utils import (
+	get_datetime,
+	get_site_url,
+	get_test_client,
+	get_url,
+	get_user_by_email,
+	now,
+	set_request,
+)
 from frappe.utils.data import add_to_date, sha256_hash
 from frappe.utils.logging import get_log_db, log_table
 from frappe.utils.password import check_password
@@ -453,6 +461,37 @@ class TestAuth(IntegrationTestCase):
 		self.assertEqual(frappe.db.count("Sessions", {"user": self.test_user}), sessions)
 
 		self.assertEqual(login().status_code, 200)
+
+	def test_session_records_when_and_how_the_user_signed_in(self):
+		started = int(time.time())
+
+		def session_after(path, data):
+			client = get_test_client()
+			response = make_request(client.post, args=(path,), kwargs={"data": data}, site=frappe.local.site)
+			self.assertEqual(response.status_code, 200)
+			return frappe.cache.hget("session", hash_sid(client.get_cookie("sid").value))
+
+		credentials = {"usr": self.test_user_email, "pwd": self.test_user_password}
+		session = session_after("/api/method/login", credentials)
+		self.assertEqual(session.amr, ["pwd"])
+		self.assertGreaterEqual(session.auth_time, started)
+		self.assertLessEqual(session.auth_time, time.time())
+
+		ldap = "frappe.integrations.doctype.ldap_settings.ldap_settings"
+		user = frappe._dict(name=self.test_user)
+		with patch(f"{ldap}.LDAPSettings.authenticate", return_value=user):
+			self.assertEqual(session_after(f"/api/method/{ldap}.login", credentials).amr, ["pwd"])
+
+	def test_login_as_records_only_the_methods_it_is_given(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		for amr, recorded in ((["hwk"], ["hwk"]), (None, [])):
+			with patch.object(frappe.local, "request", None, create=True):
+				set_request(path="/")
+				frappe.local.cookie_manager = CookieManager()
+				frappe.local.login_manager = LoginManager()
+				frappe.local.login_manager.login_as(self.test_user, amr=amr)
+				self.assertEqual(frappe.session.data.amr, recorded)
+				self.assertTrue(frappe.session.data.auth_time)
 
 	def test_login_link_is_for_the_user_with_that_email(self):
 		from urllib.parse import parse_qs, urlparse
