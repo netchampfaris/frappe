@@ -446,13 +446,10 @@ class OAuthWebRequestValidator(RequestValidator):
 		return None
 
 	def get_authorization_code_scopes(self, client_id, code, redirect_uri, request):
-		scope = frappe.get_value("OAuth Client", client_id, "scopes")
-		if not scope:
-			scope = []
-		else:
-			scope = scope.split(get_url_delimiter())
-
-		return scope
+		# The scopes granted with the code decide whether an ID token is issued. client_id is not
+		# used: it is missing when the client authenticates with an Authorization header.
+		scopes = frappe.db.get_value("OAuth Authorization Code", code, "scopes")
+		return scopes.split(get_url_delimiter()) if scopes else []
 
 	def get_jwt_bearer_token(self, token, token_handler, request):
 		now = datetime.datetime.now()

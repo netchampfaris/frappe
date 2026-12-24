@@ -141,12 +141,16 @@ class TestOAuth20(FrappeRequestTestCase):
 			path or "/api/method/frappe.integrations.oauth2.get_token",
 			headers=headers or self.get_client_auth_headers(),
 			data={
-				"grant_type": "authorization_code",
-				"code": auth_code,
-				"redirect_uri": self.redirect_uri,
-				"client_id": self.client_id,
-				"scope": self.scope,
-				**params,
+				key: value
+				for key, value in {
+					"grant_type": "authorization_code",
+					"code": auth_code,
+					"redirect_uri": self.redirect_uri,
+					"client_id": self.client_id,
+					"scope": self.scope,
+					**params,
+				}.items()
+				if value is not None
 			},
 		)
 		return token_response.json
@@ -644,7 +648,8 @@ class TestOAuth20(FrappeRequestTestCase):
 			frappe.local.login_manager.login_as(get_user_by_email("test@example.com"), amr=["pwd", "otp"])
 			self._sid = frappe.session.sid
 
-		id_token = self.decode_id_token(self.get_bearer_token()["id_token"])
+		# client_id=None: the client is known only from its Authorization header
+		id_token = self.decode_id_token(self.get_bearer_token(client_id=None)["id_token"])
 
 		self.assertEqual(id_token["amr"], ["pwd", "otp"])
 		self.assertAlmostEqual(id_token["auth_time"], signed_in_at, delta=5)
