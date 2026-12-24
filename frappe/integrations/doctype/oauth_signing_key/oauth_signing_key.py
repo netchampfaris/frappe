@@ -71,7 +71,11 @@ def save_private_key(kid: str, private_key: ec.EllipticCurvePrivateKey) -> None:
 
 def get_private_key(kid: str) -> str | None:
 	"""Return the private key as PEM, or None if this site does not have it or cannot decrypt it."""
-	encrypted = frappe.db.get_value(PRIVATE_KEY_TABLE, {"name": kid}, "private_key", order_by=None)
+	# Not frappe.db.get_value: it looks for a DocType of this name and queues a "not found" message,
+	# which would then go out with every token response.
+	table = frappe.qb.Table(PRIVATE_KEY_TABLE)
+	rows = frappe.qb.from_(table).select(table.private_key).where(table.name == kid).run(pluck=True)
+	encrypted = rows[0] if rows else None
 	if not encrypted:
 		return None
 	try:

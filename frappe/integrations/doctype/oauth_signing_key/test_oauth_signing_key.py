@@ -29,7 +29,9 @@ class TestOAuthSigningKey(IntegrationTestCase):
 
 	def test_unreadable_private_key_is_replaced(self):
 		kid, _private_key = get_or_create_signing_key()
+		frappe.clear_messages()
 		self.assertEqual(get_or_create_signing_key()[0], kid)
+		self.assertEqual(frappe.get_message_log(), [])  # nothing for the token response to carry
 
 		frappe.db.set_value(
 			PRIVATE_KEY_TABLE, {"name": kid}, "private_key", "not decryptable", update_modified=False
