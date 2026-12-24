@@ -719,6 +719,26 @@ class TestOAuth20(FrappeRequestTestCase):
 		with patch(f"{__name__}.get_user_by_email", return_value="Administrator"):
 			self.assertNotIn("code", self.authorize(id_token_hint=id_token))
 
+	def test_id_token_says_when_and_how_the_user_signed_in(self):
+		import time
+
+		from frappe.auth import CookieManager, LoginManager
+		from frappe.utils import set_request
+
+		update_client_for_auth_code_grant(self.client_id)
+		signed_in_at = int(time.time())
+		with patch.object(frappe.local, "request", None, create=True):
+			set_request(path="/")
+			frappe.local.cookie_manager = CookieManager()
+			frappe.local.login_manager = LoginManager()
+			frappe.local.login_manager.login_as(get_user_by_email("test@example.com"), amr=["pwd", "otp"])
+			self._sid = frappe.session.sid
+
+		id_token = self.decode_id_token(self.get_bearer_token()["id_token"])
+
+		self.assertEqual(id_token["amr"], ["pwd", "otp"])
+		self.assertAlmostEqual(id_token["auth_time"], signed_in_at, delta=5)
+
 	def test_invalid_refresh_token_does_not_leak_lookup(self):
 		# The request thread needs to see the client created in setUp.
 		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit

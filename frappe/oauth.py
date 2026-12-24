@@ -92,6 +92,10 @@ class OAuthWebRequestValidator(RequestValidator):
 		if request.nonce:
 			oac.nonce = request.nonce
 
+		# The client learns from the ID token when and how the user signed in.
+		oac.auth_time = frappe.session.data.get("auth_time")
+		oac.amr = " ".join(frappe.session.data.get("amr") or [])
+
 		if request.code_challenge and request.code_challenge_method:
 			oac.code_challenge = request.code_challenge
 			oac.code_challenge_method = request.code_challenge_method.lower()
@@ -428,6 +432,8 @@ class OAuthWebRequestValidator(RequestValidator):
 		if "openid" in request.scopes:
 			id_token.update(userinfo)
 
+		id_token.update(get_sign_in_claims(request.code))
+
 		headers = {"typ": "jwt"}
 		if request.client.id_token_signing_algorithm == oauth_signing_key.ALGORITHM:
 			return oauth_signing_key.sign(id_token, headers)
@@ -644,6 +650,25 @@ def get_oauth_claims(user: str, client: str) -> frappe._dict:
 	for method in frappe.get_hooks("get_oauth_claims"):
 		claims = frappe.get_attr(method)(user=user, client=client, claims=claims)
 	return frappe._dict(claims, iss=issuer)
+
+
+def get_sign_in_claims(code: str | None) -> dict:
+	"""When (`auth_time`) and how (`amr`) the user signed in, from the session that approved `code`.
+
+	Empty for tokens not issued from an authorization code, such as a refreshed token.
+	"""
+	if not code:
+		return {}
+	auth_time, amr = frappe.db.get_value("OAuth Authorization Code", code, ["auth_time", "amr"]) or (
+		None,
+		None,
+	)
+	claims = {}
+	if auth_time:
+		claims["auth_time"] = auth_time
+	if amr:
+		claims["amr"] = amr.split()
+	return claims
 
 
 def get_userinfo(user):

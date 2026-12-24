@@ -16,6 +16,8 @@ class OAuthAuthorizationCode(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		amr: DF.Data | None
+		auth_time: DF.Int
 		authorization_code: DF.Data | None
 		client: DF.Link | None
 		code_challenge: DF.Data | None
