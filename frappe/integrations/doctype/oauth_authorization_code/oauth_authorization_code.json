@@ -17,7 +17,9 @@
   "validity",
   "nonce",
   "code_challenge",
-  "code_challenge_method"
+  "code_challenge_method",
+  "auth_time",
+  "amr"
  ],
  "fields": [
   {
@@ -88,10 +90,24 @@
    "label": "Code challenge method",
    "options": "\ns256\nplain",
    "read_only": 1
+  },
+  {
+   "fieldname": "auth_time",
+   "fieldtype": "Int",
+   "label": "Auth Time",
+   "read_only": 1,
+   "description": "When the user signed in, as Unix time. Sent in the ID token."
+  },
+  {
+   "fieldname": "amr",
+   "fieldtype": "Data",
+   "label": "Authentication Methods",
+   "read_only": 1,
+   "description": "How the user signed in (RFC 8176), separated by spaces. Sent in the ID token."
   }
  ],
  "links": [],
- "modified": "2026-11-02 17:25:46.941021",
+ "modified": "2026-12-24 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "OAuth Authorization Code",
